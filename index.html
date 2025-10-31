@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Belleza</title>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="smooth-scroll.js" defer></script>
+
+
+</head>
+<body>
+<style>
+    /* Tipografía suave global */
+html, body {
+  font-family: "Manrope", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: 0.01em;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "liga" 1, "kern" 1, "calt" 1, "ss01" 1; /* ligaduras/kerning */
+}
+
+/* Titulares un poco más marcados pero suaves */
+h1 { font-weight: 800; letter-spacing: 0.005em; line-height: 1.15; }
+h2 { font-weight: 700; letter-spacing: 0.005em; line-height: 1.2; }
+h3 { font-weight: 600; letter-spacing: 0.005em; line-height: 1.25; }
+
+/* Párrafos y listas */
+p, li { font-weight: 400; }
+
+/* Botones/links un poco más firmes */
+button, a { font-weight: 600; }
+
+</style>
+<canvas id="hx-bg-dots" class="hx-bg-dots" aria-hidden="true"></canvas>
+<style>
+    /* Fondo global rojo ↔ rosado (independiente del canvas #hx-bg-dots) */
+html, body { min-height: 100%; }
+
+body {
+  /* Capas radiales para “profundidad” + un linear al fondo */
+  background:
+    radial-gradient(1200px 800px at 15% 10%, rgba(255, 0, 0, 0.28), transparent 60%),
+    radial-gradient(900px 700px at 85% 25%,  rgba(172, 34, 34, 0.25), transparent 60%),
+    radial-gradient(900px 900px at 50% 90%,  rgba(216, 5, 5, 0.18), transparent 60%),
+    linear-gradient(180deg, #d66d6d 0%, #ffffff 100%);
+  background-color: #ffffff;  /* fallback sólido */
+  background-attachment: fixed, fixed, fixed, fixed; /* sin “saltos” al hacer scroll */
+  background-repeat: no-repeat;
+  background-size: auto;
+}
+
+    /* Canvas global de bolitas rojas (detrás de todo) */
+.hx-bg-dots{
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 0;          /* header tiene z-index alto, así queda debajo */
+  pointer-events: none;
+}
+
+/* Asegura que el header y el contenido queden por encima (tu header ya tiene z-index alto) */
+.hx-header{ position: sticky; z-index: 9999; } /* ya lo tienes */
+
+</style>
+<script>
+    // hero-dots.js — Fondo global de bolitas rojas flotando
+(function () {
+  const canvas = document.getElementById('hx-bg-dots');
+  if (!canvas) return;
+
+  const ctx = canvas.getContext('2d');
+  let dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+  let W = 0, H = 0, circles = [], rafId = 0;
+
+  // Parámetros
+  const BASE_COLOR = 'rgba(255,45,45,'; // rojo
+  const MAX_RADIUS = 8;
+  const MIN_RADIUS = 2;
+  const MAX_SPEED  = 0.25;
+  const MIN_SPEED  = 0.05;
+  const DENSITY    = 0.00012;   // ajusta población (más grande = más bolitas)
+  const DRIFT_MAG  = 0.6;       // “deriva” senoidal
+  const SHADOW_BLUR = 14;
+
+  function rand(a,b){ return a + Math.random()*(b-a); }
+
+  function makeCircle(){
+    const r = rand(MIN_RADIUS, MAX_RADIUS);
+    const sgn = () => (Math.random() < 0.5 ? -1 : 1);
+    return {
+      x: rand(0, W),
+      y: rand(0, H),
+      r,
+      vx: rand(MIN_SPEED, MAX_SPEED) * sgn(),
+      vy: rand(MIN_SPEED, MAX_SPEED) * sgn(),
+      phase: Math.random() * Math.PI * 2,
+      alpha: rand(0.18, 0.42)
+    };
+  }
+
+  function resize(){
+    dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 2));
+    W = Math.max(1, Math.floor(window.innerWidth));
+    H = Math.max(1, Math.floor(window.innerHeight));
+    canvas.width  = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    canvas.style.width  = W + 'px';
+    canvas.style.height = H + 'px';
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.shadowColor = 'rgba(255,45,45,.55)';
+    ctx.shadowBlur = SHADOW_BLUR;
+
+    // Recalcular población según área visible
+    const target = Math.max(22, Math.floor(W * H * DENSITY));
+    if (circles.length > target) {
+      circles.length = target;
+    } else {
+      while (circles.length < target) circles.push(makeCircle());
+    }
+  }
+
+  function step(){
+    ctx.clearRect(0, 0, W, H);
+
+    for (let i = 0; i < circles.length; i++){
+      const c = circles[i];
+
+      // Drift orgánico
+      c.phase += 0.015 + Math.random() * 0.005;
+      const dx = Math.cos(c.phase) * DRIFT_MAG * 0.2;
+      const dy = Math.sin(c.phase * 0.9) * DRIFT_MAG * 0.2;
+
+      c.x += c.vx + dx;
+      c.y += c.vy + dy;
+
+      // Wrap en bordes
+      if (c.x < -c.r) c.x = W + c.r;
+      if (c.x > W + c.r) c.x = -c.r;
+      if (c.y < -c.r) c.y = H + c.r;
+      if (c.y > H + c.r) c.y = -c.r;
+
+      // Dibujar
+      ctx.beginPath();
+      ctx.fillStyle = BASE_COLOR + c.alpha + ')';
+      ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Halo sutil
+      ctx.beginPath();
+      ctx.fillStyle = BASE_COLOR + Math.max(0, c.alpha - 0.12) + ')';
+      ctx.arc(c.x, c.y, c.r * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    rafId = requestAnimationFrame(step);
+  }
+
+  // Pausar cuando la pestaña no está visible
+  function onVis(){
+    if (document.hidden) {
+      cancelAnimationFrame(rafId);
+    } else {
+      cancelAnimationFrame(rafId);
+      step();
+    }
+  }
+
+  window.addEventListener('resize', resize, {passive: true});
+  window.addEventListener('orientationchange', resize, {passive: true});
+  document.addEventListener('visibilitychange', onVis);
+
+  resize();
+  step();
+})();
+
+</script>
+<header class="hx-header" role="banner">
+  <div class="hx-bar">
+    <a class="hx-brand" href="#" aria-label="Inicio">
+      <img class="hx-logo" src="img/LOGO2.png" alt="logo">
+    </a>
+
+    <nav id="hx-menu" class="hx-nav" aria-label="Navegación principal">
+      <a class="hx-link hx-active" href="#inicio">Inicio</a>
+      <a class="hx-link" href="#servicios">Servicios</a>
+      <a class="hx-link" href="#precios">Precios</a>
+      <a class="hx-link" href="#contacto">Contacto</a>
+    </nav>
+  </div>
+</header>
+
+<style>
+.hx-bar{
+  min-height: 56px; /* asegura espacio cómodo para el logo */
+}
+
+/* El logo se adapta a la altura del header sin deformarse */
+.hx-logo{
+  display: block;
+  height: clamp(52px, 4.2vw, 34px); /* responsivo: 22–34px aprox */
+  width: auto;                      /* mantiene proporción */
+  object-fit: contain;              /* nunca se estira mal */
+  vertical-align: middle;
+  filter: drop-shadow(0 1px 4px rgba(172, 107, 107, 0.35));
+}
+
+/* Ajustes por breakpoint para máxima nitidez */
+@media (max-width: 768px){
+  .hx-bar{ min-height: 52px; }
+  .hx-logo{ height: clamp(20px, 5vw, 28px); }
+}
+@media (max-width: 400px){
+  .hx-bar{ min-height: 48px; }
+  .hx-logo{ height: 22px; }
+}
+    /* ===== Header centrado y aislado (.hx-*) ===== */
+.hx-header{
+  position: sticky;
+  top: 8px;                    /* pequeño respiro del borde superior */
+  z-index: 9999;
+  width: min(92vw, 1100px);    /* LIMITA el ancho y lo hace responsive */
+  margin: 8px auto;            /* CENTRADO */
+  background: rgba(134, 23, 23, 0.253); /* negro translúcido */
+  border: 1px solid rgba(146, 73, 73, 0.24);
+  border-bottom: 1px solid rgba(136, 7, 7, 0.158);
+  border-radius: 999px;        /* forma de píldora */
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  overflow: hidden;            /* evita desbordes de sombras/menú */
+}
+
+/* Contenido interno del header */
+.hx-bar{
+  padding: .6rem .9rem;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: .75rem;
+}
+
+/* Marca */
+.hx-brand{
+  display:inline-flex; align-items:center; gap:.55rem;
+  text-decoration:none; color:#fff; font-weight:700;
+}
+
+.hx-brand-text{ white-space:nowrap; }
+
+/* Menú */
+.hx-nav{
+  display:flex; align-items:center; gap:.25rem;
+  background: rgba(255,255,255,.04);
+  padding:.25rem; border-radius:14px;
+  border:1px solid rgba(255,255,255,.08);
+}
+.hx-link{
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  padding:.7rem .9rem; border-radius:8px;
+  color:#d6d6d6; text-decoration:none; font-weight:600;
+  transition: color .25s ease, transform .25s ease, background .25s ease;
+  outline:none;
+}
+/* Subrayado rojo animado */
+.hx-link::after{
+  content:""; position:absolute; left:10%; right:90%; bottom:6px; height:2px;
+  background:#ff2d2d; border-radius:2px; opacity:0;
+  transition:right .28s ease, left .28s ease, opacity .28s ease;
+}
+.hx-link:hover{
+  color:#fff; background:rgba(255,45,45,.08); transform:translateY(-1px);
+}
+.hx-link:hover::after,
+.hx-link.hx-active::after{ left:12%; right:12%; opacity:1; }
+.hx-link.hx-active{ color:#fff; background:rgba(255,255,255,.06); }
+
+/* Foco accesible */
+.hx-link:focus-visible{ box-shadow:0 0 0 3px rgba(255,45,45,.45); color:#fff; }
+
+/* Hamburguesa */
+.hx-nav-toggle{
+  display:none;
+  width:44px; height:38px;
+  border:1px solid rgba(255,255,255,.18);
+  border-radius:10px;
+  background: rgba(255,255,255,.04);
+  cursor:pointer;
+  align-items:center; justify-content:center; gap:4px;
+}
+.hx-line{
+  display:block; width:22px; height:2px; background:#fff;
+  transition: transform .25s ease, opacity .25s ease;
+}
+.hx-nav-toggle[aria-expanded="true"] .hx-line:nth-child(1){ transform: translateY(6px) rotate(45deg); }
+.hx-nav-toggle[aria-expanded="true"] .hx-line:nth-child(2){ opacity:0; }
+.hx-nav-toggle[aria-expanded="true"] .hx-line:nth-child(3){ transform: translateY(-6px) rotate(-45deg); }
+
+/* ====== RESPONSIVE ====== */
+
+/* Tablets y móviles medianos (<= 768px) */
+@media (max-width: 768px){
+  .hx-header{
+    width: min(94vw, 900px);
+    border-radius: 20px;                 /* píldora más compacta */
+  }
+  .hx-bar{
+    grid-template-columns: auto auto 1fr;
+    padding: .55rem .7rem;
+  }
+  .hx-nav-toggle{ display:inline-flex; order:2; }
+  .hx-nav{ order:3; justify-self:end; }
+  .hx-link{ padding: .65rem .8rem; }
+}
+
+/* Móviles pequeños (<= 400px) */
+@media (max-width: 400px){
+  .hx-header{
+    width: 95vw;
+    top: 6px;
+  }
+  .hx-brand-text{ display:none; }       /* ahorra espacio, deja solo el punto rojo */
+  .hx-bar{ grid-template-columns: auto auto; gap:.5rem; }
+  .hx-link{ padding:.9rem 1rem; border-radius:10px; }
+}
+
+/* Menú desplegable en pantallas pequeñas */
+@media (max-width: 768px){
+  .hx-nav{
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 8px; right: 8px;
+    flex-direction: column;
+    padding: .5rem;
+    gap: .25rem;
+    display: none;             /* se muestra con .hx-open */
+    border-radius: 14px;
+    background: rgba(0,0,0,.75);
+    border:1px solid rgba(255,255,255,.12);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  .hx-nav.hx-open{ display:flex; }
+}
+
+</style>
+<script>
+    (function(){
+  const header = document.querySelector('.hx-header');
+  if (!header) return;
+
+  const toggle = header.querySelector('.hx-nav-toggle');
+  const nav    = header.querySelector('.hx-nav');
+
+  if (toggle && nav) {
+    toggle.addEventListener('click', () => {
+      const expanded = toggle.getAttribute('aria-expanded') === 'true';
+      toggle.setAttribute('aria-expanded', String(!expanded));
+      nav.classList.toggle('hx-open', !expanded);
+    });
+
+    // Cierra el menú al elegir un enlace
+    nav.addEventListener('click', (e) => {
+      const link = e.target.closest('.hx-link');
+      if (!link) return;
+      toggle.setAttribute('aria-expanded', 'false');
+      nav.classList.remove('hx-open');
+    });
+  }
+})();
+</script>
+
+<section id="inicio" class="hx-hero" role="region" aria-label="Inicio">
+  <div class="hx-hero-wrap">
+    <!-- Logo central (cambia la ruta por la tuya) -->
+    <img class="hx-hero-logo" src="img/Logo.png" alt="Tu Marca">
+
+
+    <a class="hx-cta" href="/productos" aria-label="Ver productos">
+      Ver productos
+    </a>
+  </div>
+</section>
+<style>
+    /* ===== Sección INICIO (aislada) ===== */
+.hx-hero{
+  min-height: 82vh;            /* ocupa casi toda la pantalla */
+  display: grid;
+  place-items: center;
+  padding: clamp(24px, 5vw, 60px) 16px;
+}
+
+.hx-hero-wrap{
+  text-align: center;
+  max-width: 920px;
+  margin: 0 auto;
+  animation: hx-hero-in .6s ease both;
+}
+
+/* Logo responsivo centrado */
+.hx-hero-logo{
+  display: block;
+  height: clamp(72px, 18vw, 160px); /* ajusta según tu logo */
+  width: auto;
+  margin: 30px auto;
+  object-fit: contain;
+  filter: drop-shadow(0 6px 18px rgba(0,0,0,.35));
+}
+
+/* Nombre pequeño debajo del logo */
+.hx-hero-name{
+  margin: 14px 0 26px;
+  font-size: 25px;
+  line-height: 1.4;
+  letter-spacing: .4px;
+  color: #b45757;
+  opacity: .9;
+
+}
+
+/* Botón rojo con animaciones */
+.hx-cta{
+  --hx-red: #ff2d2d60;
+  position: relative;
+  display: inline-block;
+  padding: 14px 22px;
+  border-radius: 14px;
+  background: var(--hx-red);
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: .3px;
+  box-shadow: 0 10px 22px rgba(255,45,45,.28), 0 2px 0 rgba(0,0,0,.15) inset;
+  transform: translateZ(0);
+  transition: transform .2s ease, box-shadow .2s ease, filter .2s ease;
+}
+/* Subrayado animado + flecha al pasar */
+.hx-cta::after{
+  content: "→";
+  margin-left: 10px;
+  display: inline-block;
+  transform: translateX(0);
+  transition: transform .25s ease;
+  font-weight: 800;
+}
+
+.hx-cta:hover{
+  transform: translateY(-1px) scale(1.02);
+  box-shadow: 0 14px 30px rgba(255,45,45,.34), 0 2px 0 rgba(0,0,0,.18) inset;
+  filter: saturate(1.08);
+}
+.hx-cta:active{ transform: translateY(0) scale(1); }
+.hx-cta:hover::after{ transform: translateX(4px); }
+
+/* Animaciones clave */
+@keyframes hx-hero-in{
+  from{ opacity:0; transform: translateY(10px); }
+  to  { opacity:1; transform: translateY(0); }
+}
+@keyframes hx-cta-pulse{
+  0%,100% { box-shadow: 0 10px 22px rgba(255,45,45,.28), 0 2px 0 rgba(0,0,0,.15) inset; }
+  50%     { box-shadow: 0 14px 36px rgba(255,45,45,.42), 0 2px 0 rgba(0,0,0,.15) inset; }
+}
+@keyframes hx-cta-shimmer{
+  0%   { transform: translateX(-130%); }
+  60%  { transform: translateX(130%); }
+  100% { transform: translateX(130%); }
+}
+
+/* ===== Responsivo ===== */
+@media (max-width: 768px){
+  .hx-hero{ min-height: 76vh; }
+  .hx-hero-name{ margin: 12px 0 22px; }
+}
+
+@media (max-width: 400px){
+  .hx-hero{ min-height: 70vh; padding: 28px 12px; }
+  .hx-cta{ padding: 12px 18px; border-radius: 12px; }
+}
+
+/* Accesibilidad: si el usuario prefiere menos movimiento */
+@media (prefers-reduced-motion: reduce){
+  .hx-hero-wrap,
+  .hx-cta,
+  .hx-cta::before{
+    animation: none !important;
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+
+
+
+
+
+<section id="servicios" class="hx-svcs" role="region" aria-label="Servicios">
+  <div class="hx-svcs-wrap">
+
+    <!-- Header translúcido rosado/rojo -->
+    <header class="hx-svcs-head">
+      <div class="hx-svcs-head-card">
+        <h2 class="hx-svcs-title">Servicios</h2>
+        <p class="hx-svcs-sub">Venta de productos de maquillaje y asesoramiento personalizado.</p>
+      </div>
+    </header>
+
+    <!-- Grid de cartas -->
+    <div class="hx-svcs-grid">
+      <!-- Carta 1: Venta de productos -->
+      <article class="hx-card">
+        <figure class="hx-card-media">
+          <!-- Reemplaza por tu imagen -->
+          <img src="img/serv/1.jpg" alt="Venta de productos de maquillaje">
+        </figure>
+        <div class="hx-card-body">
+          <h3 class="hx-card-title">Venta de productos de maquillaje</h3>
+          <p class="hx-card-text">
+            Bases, labiales, sombras, delineadores y brochas. Selección curada con tonos inclusivos y
+            fórmulas de larga duración para uso diario y profesional.
+          </p>
+          <ul class="hx-card-list">
+            <li>Texturas mate, glow y satinadas</li>
+            <li>Tonos para distintos subtonos de piel</li>
+            <li>Marcas seleccionadas por calidad</li>
+          </ul>
+        </div>
+      </article>
+
+      <!-- Carta 2: Asesoramiento -->
+      <article class="hx-card">
+        <figure class="hx-card-media">
+          <!-- Reemplaza por tu imagen -->
+          <img src="img/serv/2.jpg" alt="Asesoramiento en maquillaje">
+        </figure>
+        <div class="hx-card-body">
+          <h3 class="hx-card-title">Asesoramiento en maquillaje</h3>
+          <p class="hx-card-text">
+            Guía personalizada de tonos y acabados según tu tipo de piel, ocasión y estilo. Incluye tips de
+            aplicación, selección de productos y rutina rápida.
+          </p>
+          <ul class="hx-card-list">
+            <li>Diagnóstico de tono y subtono</li>
+            <li>Look diario y para eventos</li>
+            <li>Preparación de piel y sellado</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+
+  </div>
+</section>
+<style>/* ===== Sección Servicios (aislada) ===== */
+.hx-svcs{
+  position: relative;
+  padding: clamp(36px, 6vw, 72px) 16px;
+}
+.hx-svcs-wrap{
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* ===== Header translúcido con la colorimetría rosado/rojo ===== */
+.hx-svcs-head{
+  text-align: center;
+  margin-bottom: clamp(22px, 4vw, 40px);
+}
+.hx-svcs-head-card{
+  display: inline-block;
+  max-width: min(92vw, 960px);
+  padding: clamp(14px, 2.4vw, 20px) clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  color: #fff;
+
+  /* Gradiente rosado → rojo con transparencia (translúcido) */
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 85, 85, 0.432) 0%,
+      rgba(252, 91, 91, 0.432) 55%,
+      rgba(255, 87, 87, 0.336) 100%
+    );
+
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 14px 34px rgba(230, 80, 95, 0.25),
+    inset 0 1px 0 rgba(255,255,255,0.22);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+}
+.hx-svcs-title{
+  margin: 5px;
+  color: #fff;
+  font-size: clamp(22px, 3.6vw, 36px);
+  font-weight: 800;
+  letter-spacing: .3px;
+}
+.hx-svcs-sub{
+  margin: 6px 0 0;
+  color: #fff;
+  opacity: .95;
+  font-size: clamp(13px, 2vw, 16px);
+  line-height: 1.6;
+}
+
+/* ===== Grid de cartas ===== */
+.hx-svcs-grid{
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: clamp(16px, 2.2vw, 24px);
+}
+@media (max-width: 900px){
+  .hx-svcs-grid{ grid-template-columns: 1fr; }
+}
+
+/* ===== Cartas: blanco + sombra con acentos rosado/rojo ===== */
+.hx-card{
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: rgba(248, 95, 95, 0.548);
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(0,0,0,.06);
+  box-shadow: 0 14px 38px rgba(0,0,0,.22);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.hx-card:hover{
+  transform: translateY(-2px);
+  box-shadow: 0 18px 48px rgba(230, 80, 95, .25);
+  border-color: rgba(230, 80, 95, .25); /* acento rojizo al hover */
+}
+
+/* Imagen superior */
+.hx-card-media{
+  margin: 0;
+  line-height: 0;
+  background: #f8e9ec; /* leve rosado de fondo mientras carga */
+}
+.hx-card-media img{
+  display: block;
+  width: 100%;
+  height: clamp(180px, 28vw, 380px);
+  object-fit: cover;
+}
+
+/* Contenido */
+.hx-card-body{
+  padding: clamp(16px, 3vw, 22px);
+  color: #ffffff;
+}
+.hx-card-title{
+  margin: 0 0 8px;
+  font-size: clamp(16px, 2.6vw, 22px);
+  font-weight: 800;
+  color: #ffffff;
+}
+.hx-card-text{
+  margin: 0 0 12px;
+  font-size: clamp(13px, 2vw, 16px);
+  line-height: 1.65;
+  color: #ffffff;
+}
+.hx-card-list{
+  margin: 0;
+  padding-left: 18px;
+  color: #ffffff;
+  font-size: clamp(13px, 2vw, 15px);
+}
+.hx-card-list li{ margin: 6px 0; }
+
+/* Pequeños detalles de color coherentes */
+.hx-card-list li::marker{ color: #e6505f; }     /* viñetas rojizas */
+.hx-card-title{ text-shadow: 0 1px 0 rgba(230,80,95,.08); }
+
+/* Motion-safe */
+@media (prefers-reduced-motion: reduce){
+  .hx-card{ transition-duration: .01ms !important; }
+}
+</style>
+
+<section id="precios" class="hx-prc" role="region" aria-label="Precios">
+  <div class="hx-prc-wrap">
+
+    <!-- Header translúcido rosado/rojo -->
+    <header class="hx-prc-head">
+      <div class="hx-prc-head-card">
+        <h2 class="hx-prc-title">Precios</h2>
+        <p class="hx-prc-sub">Productos de maquillaje seleccionados con precios claros y justos.</p>
+      </div>
+    </header>
+
+    <!-- Grid de productos -->
+    <div class="hx-prc-grid">
+
+      <!-- 1 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (6).webp" alt="Base líquida cobertura media">
+          <span class="hx-price">USD 14.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Base Líquida</h3>
+          <p class="hx-pcard-desc">Cobertura media, acabado natural y larga duración. Fórmula respirable con vitaminas.</p>
+        </div>
+      </article>
+
+      <!-- 2 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (1).webp" alt="Polvo compacto matificante">
+          <span class="hx-price">USD 9.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Polvo Compacto</h3>
+          <p class="hx-pcard-desc">Control de brillo y poros difuminados. Textura fina para sellar sin acartonar.</p>
+        </div>
+      </article>
+
+      <!-- 3 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (2).webp" alt="Labial mate de alta fijación">
+          <span class="hx-price">USD 8.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Labial Mate</h3>
+          <p class="hx-pcard-desc">Alta fijación con sensación ligera. Tonos intensos que no resecan.</p>
+        </div>
+      </article>
+
+      <!-- 4 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (3).webp" alt="Gloss hidratante con brillo">
+          <span class="hx-price">USD 7.49</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Gloss Hidratante</h3>
+          <p class="hx-pcard-desc">Brillo espejo con aceites nutritivos. Aporta volumen visual sin pegajosidad.</p>
+        </div>
+      </article>
+
+      <!-- 5 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/e6391e33e2bceaf07d1d8e71c43c183b.jpg" alt="Delineador líquido punta precisión">
+          <span class="hx-price">USD 6.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Delineador Líquido</h3>
+          <p class="hx-pcard-desc">Punta precisión ultrafina. Secado rápido y negro intenso resistente.</p>
+        </div>
+      </article>
+
+      <!-- 6 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/Mascara-volumen.webp" alt="Máscara de pestañas efecto volumen">
+          <span class="hx-price">USD 8.49</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Máscara Volumen</h3>
+          <p class="hx-pcard-desc">Volumen desde la raíz sin grumos. Cepillo que separa y eleva.</p>
+        </div>
+      </article>
+
+      <!-- 7 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/R.jpg" alt="Paleta de sombras neutras">
+          <span class="hx-price">USD 17.49</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Paleta Neutra</h3>
+          <p class="hx-pcard-desc">12 tonos mate y satinados. Pigmentación construible para día y noche.</p>
+        </div>
+      </article>
+
+      <!-- 8 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (4).webp" alt="Iluminador en polvo">
+          <span class="hx-price">USD 7.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Iluminador</h3>
+          <p class="hx-pcard-desc">Brillo sutil a intenso sin partículas gruesas. Se funde con la piel.</p>
+        </div>
+      </article>
+
+      <!-- 9 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/P1014883.JPG" alt="Rubor en polvo tono durazno">
+          <span class="hx-price">USD 7.49</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Rubor Durazno</h3>
+          <p class="hx-pcard-desc">Toque saludable de color. Textura suave que difumina sin parches.</p>
+        </div>
+      </article>
+
+      <!-- 10 -->
+      <article class="hx-pcard">
+        <figure class="hx-pcard-media">
+          <img src="img/price/OIP (5).webp" alt="Kit de brochas sintéticas">
+          <span class="hx-price">USD 19.99</span>
+        </figure>
+        <div class="hx-pcard-body">
+          <h3 class="hx-pcard-title">Kit de Brochas</h3>
+          <p class="hx-pcard-desc">Set de 10 brochas sintéticas: rostro y ojos. Suaves, densas y durables.</p>
+        </div>
+      </article>
+
+    </div>
+  </div>
+</section>
+
+<style>
+    /* ===== Sección Precios (aislada) ===== */
+.hx-prc{
+  position: relative;
+  padding: clamp(36px, 6vw, 72px) 16px;
+}
+.hx-prc-wrap{
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* ===== Header translúcido con la misma colorimetría ===== */
+.hx-prc-head{
+  text-align: center;
+  margin-bottom: clamp(22px, 4vw, 40px);
+}
+.hx-prc-head-card{
+  display: inline-block;
+  max-width: min(92vw, 960px);
+  padding: clamp(14px, 2.4vw, 20px) clamp(16px, 3vw, 28px);
+  border-radius: 22px;
+  color: #fff;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 85, 85, 0.432) 0%,
+      rgba(252, 91, 91, 0.432) 55%,
+      rgba(255, 87, 87, 0.336) 100%
+    );
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 14px 34px rgba(230, 80, 95, 0.25), inset 0 1px 0 rgba(255,255,255,0.22);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+}
+.hx-prc-title{
+  margin: 0;
+  color: #fff;
+  font-size: clamp(22px, 3.6vw, 36px);
+  font-weight: 800;
+  letter-spacing: .3px;
+}
+.hx-prc-sub{
+  margin: 6px 0 0;
+  color: #fff;
+  opacity: .95;
+  font-size: clamp(13px, 2vw, 16px);
+  line-height: 1.6;
+}
+
+/* ===== Grid de productos ===== */
+.hx-prc-grid{
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0,1fr));
+  gap: clamp(12px, 1.8vw, 18px);
+}
+@media (max-width: 1100px){
+  .hx-prc-grid{ grid-template-columns: repeat(4, minmax(0,1fr)); }
+}
+@media (max-width: 900px){
+  .hx-prc-grid{ grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+@media (max-width: 680px){
+  .hx-prc-grid{ grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
+@media (max-width: 420px){
+  .hx-prc-grid{ grid-template-columns: 1fr; }
+}
+
+/* ===== Carta de producto ===== */
+.hx-pcard{
+  display: grid;
+  grid-template-rows: auto 1fr;
+ background: rgba(248, 95, 95, 0.548);
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(0,0,0,.06);
+  box-shadow: 0 12px 28px rgba(0,0,0,.18);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.hx-pcard:hover{
+  transform: translateY(-2px);
+  box-shadow: 0 16px 36px rgba(230, 80, 95, .22);
+  border-color: rgba(230, 80, 95, .22);
+}
+
+/* Imagen con badge de precio */
+.hx-pcard-media{
+  position: relative;
+  margin: 0;
+  line-height: 0;
+  background: #f8e9ec; /* fondo rosado claro mientras carga */
+  overflow: hidden;
+}
+.hx-pcard-media img{
+  display: block;
+  width: 100%;
+  height: clamp(140px, 18vw, 180px);
+  object-fit: cover;
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+
+/* Badge de precio (rosado/rojo) */
+.hx-price{
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-block;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 13px;
+  color: #fff;
+  background:
+    linear-gradient(180deg,
+      rgba(255, 140, 150, 1) 0%,
+      rgba(230, 80, 95, 1) 100%);
+  box-shadow: 0 8px 18px rgba(230,80,95,.35);
+  border: 1px solid rgba(255,255,255,.4);
+}
+
+/* Cuerpo */
+.hx-pcard-body{
+  padding: 12px 14px 14px;
+  color: #222;
+}
+.hx-pcard-title{
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+}
+.hx-pcard-desc{
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #ffffff;
+}
+
+/* Motion-safe */
+@media (prefers-reduced-motion: reduce){
+  .hx-pcard{ transition-duration: .01ms !important; }
+}
+</style>
+<footer id="contacto" class="hx-ft" role="contentinfo" aria-label="Pie de página">
+  <div class="hx-ft-wrap">
+
+    <!-- Columna 1: Marca / breve descripción -->
+    <section class="hx-ft-col">
+      <div class="hx-ft-brand">
+        <!-- usa tu logo -->
+        <img src="img/Logo.png" alt="Tu Marca" class="hx-ft-logo" width="140" height="36" loading="lazy" decoding="async">
+      </div>
+      <p class="hx-ft-desc">Maquillaje curado y asesoramiento para realzar tu estilo. Calidad, tonos inclusivos y tips profesionales.</p>
+      <div class="hx-ft-social" aria-label="Redes sociales">
+        <a href="https://instagram.com/tuusuario" target="_blank" rel="noopener" aria-label="Instagram" class="hx-ft-soc">
+          <!-- Instagram -->
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5Zm0 2a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3V7a3 3 0 0 0-3-3H7Zm5 3.5a5.5 5.5 0 1 1 0 11a5.5 5.5 0 0 1 0-11Zm0 2a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7Zm5.75-.75a1.25 1.25 0 1 1 0 2.5a1.25 1.25 0 0 1 0-2.5Z"/></svg>
+        </a>
+        <a href="https://facebook.com/tuusuario" target="_blank" rel="noopener" aria-label="Facebook" class="hx-ft-soc">
+          <!-- Facebook -->
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M13 3h3a1 1 0 0 1 1 1v3h-3a1 1 0 0 0-1 1v3h4l-1 4h-3v7h-4v-7H6v-4h3V8a5 5 0 0 1 5-5Z"/></svg>
+        </a>
+        <a href="https://wa.me/573001234567" target="_blank" rel="noopener" aria-label="WhatsApp" class="hx-ft-soc">
+          <!-- WhatsApp -->
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M20.5 3.5A11 11 0 0 0 2.8 18.8L2 22l3.3-.9A11 11 0 1 0 20.5 3.5ZM12 20a8 8 0 0 1-4-1.1l-.3-.2l-2.4.7l.7-2.3l-.2-.3A8 8 0 1 1 12 20Zm4.4-5.6c-.2-.1-1.3-.7-1.5-.8s-.3-.1-.5.1l-.7.8c-.2.2-.3.2-.5.1s-1-.4-1.9-1.2c-.7-.6-1.2-1.4-1.3-1.6s0-.3.1-.4l.4-.5c.2-.2.2-.3.3-.5s0-.4 0-.5s-.5-1.4-.7-1.9c-.2-.6-.5-.5-.6-.5h-.5c-.2 0-.4.1-.6.3c-.2.3-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.6 3.9 3.6c.5.2.9.4 1.2.5c.5.2 1 .2 1.3.1c.4-.1 1.3-.6 1.5-1.2c.2-.6.2-1 .1-1.2c0-.2-.2-.3-.4-.4Z"/></svg>
+        </a>
+      </div>
+    </section>
+
+    <!-- Columna 2: Contacto -->
+    <section class="hx-ft-col">
+      <h3 class="hx-ft-h3">Contacto</h3>
+      <ul class="hx-ft-list">
+        <li><strong>WhatsApp:</strong> <a href="https://wa.me/3456789044" target="_blank" rel="noopener">3456789044</a></li>
+        <li><strong>Teléfono:</strong> <a href="tel:3456789044">3456789044</a></li>
+        <li><strong>Email:</strong> <a href="mailto:hola@tumarca.com">sopport@Beautiful.com</a></li>
+        <li><strong>Dirección:</strong> <a href="https://maps.google.com/?q=Tu+Dirección" target="_blank" rel="noopener">Cra 00 #00-00, Ciudad</a></li>
+        <li><strong>Horario:</strong> Lun–Sáb 10:00–19:00</li>
+      </ul>
+    </section>
+
+    <!-- Columna 3: Enlaces útiles -->
+    <section class="hx-ft-col">
+      <h3 class="hx-ft-h3">Enlaces</h3>
+      <ul class="hx-ft-links">
+        <li><a href="#inicio">Inicio</a></li>
+        <li><a href="#servicios">Servicios</a></li>
+        <li><a href="#precios">Precios</a></li>
+        <li><a href="#contacto">Contacto</a></li>
+      </ul>
+    </section>
+
+  </div>
+
+  <div class="hx-ft-bottom">
+    <p>© <span id="hx-ft-year"></span> Beautiful — Todos los derechos reservados.</p>
+  </div>
+</footer>
+<style>
+    /* ===== Footer aislado (.hx-ft*) ===== */
+.hx-ft{
+  position: relative;
+  margin-top: clamp(36px, 8vw, 80px);
+  color: #fff;
+  /* translúcido con blur y acentos rosado/rojo */
+  background:
+    linear-gradient(180deg,
+      rgba(248, 107, 135, 0.418) 0%,
+      rgba(168, 63, 98, 0.384) 100%);
+  border-top: 1px solid rgba(255,255,255,.15);
+  backdrop-filter: blur(12px) saturate(1.05);
+  -webkit-backdrop-filter: blur(12px) saturate(1.05);
+  overflow: clip;
+  width: 100vw;                                /* ocupa todo el viewport */
+  margin-left: calc(50% - 50vw);               /* rompe el contenedor padre centrado */
+  margin-right: calc(50% - 50vw);
+  box-sizing: border-box;
+}
+
+/* borde superior luminoso en la misma paleta */
+.hx-ft::before{
+  content:"";
+  position: absolute; inset: 0 auto auto 0; height: 2px; width: 100%;
+  background: linear-gradient(90deg, rgba(255,140,150,1), rgba(230,80,95,1));
+  opacity: .9;
+}
+
+/* Animación de entrada/salida */
+.hx-ft{
+  transform: translateY(24px);
+  opacity: 0;
+  transition: transform .5s cubic-bezier(.2,.8,.2,1), opacity .5s ease;
+}
+.hx-ft.is-in{
+  transform: translateY(0);
+  opacity: 1;
+}
+.hx-ft.is-out{
+  transform: translateY(24px);
+  opacity: 0.6;
+}
+
+/* Contenido */
+.hx-ft-wrap{
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: clamp(26px, 4vw, 40px) clamp(16px, 3vw, 24px);
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: clamp(16px, 3vw, 28px);
+}
+
+.hx-ft-col{ min-width: 0; }
+
+.hx-ft-brand{ margin-bottom: 10px; }
+.hx-ft-logo{
+  height: 34px; width: auto; object-fit: contain; display:block;
+  filter: drop-shadow(0 3px 10px rgba(0,0,0,.35));
+}
+.hx-ft-desc{
+  margin: 6px 0 12px;
+  color: rgba(255,255,255,.88);
+  line-height: 1.6;
+}
+
+.hx-ft-social{ display:flex; gap:10px; }
+.hx-ft-soc{
+  display:grid; place-items:center; width:36px; height:36px;
+  color:#fff; background: rgba(230,80,95,.18);
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 10px;
+  transition: transform .2s ease, background .2s ease, border-color .2s ease;
+}
+.hx-ft-soc:hover{ transform: translateY(-2px) scale(1.03); background: rgba(230,80,95,.28); border-color: rgba(255,255,255,.6); }
+
+.hx-ft-h3{
+  margin: 0 0 10px; font-size: 16px; font-weight: 800; letter-spacing: .3px;
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(230,80,95,.18);
+}
+.hx-ft-list, .hx-ft-links{
+  list-style: none; padding: 0; margin: 0; display: grid; gap: 8px;
+}
+.hx-ft-list a, .hx-ft-links a{
+  color: #ffdfe3; text-decoration: none; font-weight: 600;
+  transition: color .2s ease, transform .2s ease;
+}
+.hx-ft-list a:hover, .hx-ft-links a:hover{
+  color: #fff; transform: translateX(2px);
+}
+
+/* Bottom bar */
+.hx-ft-bottom{
+  border-top: 1px solid rgba(255,255,255,.12);
+  padding: 12px clamp(16px, 3vw, 24px);
+  text-align: center;
+  color: rgba(255,255,255,.8);
+  font-size: 13px;
+}
+
+/* Responsive */
+@media (max-width: 900px){
+  .hx-ft-wrap{ grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px){
+  .hx-ft-wrap{ grid-template-columns: 1fr; }
+  .hx-ft-logo{ height: 30px; }
+}
+
+</style>
+<script>
+    // footer-io.js — anima el footer al entrar/salir de viewport y setea el año
+(function(){
+  const ft = document.querySelector('.hx-ft');
+  if (!ft) return;
+
+  // Año automático
+  const y = ft.querySelector('#hx-ft-year');
+  if (y) y.textContent = new Date().getFullYear();
+
+  // IntersectionObserver para entrada/salida
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(ent=>{
+      if (ent.isIntersecting){
+        ft.classList.add('is-in');
+        ft.classList.remove('is-out');
+      } else {
+        // cuando sale de viewport, usa el estado "out"
+        ft.classList.remove('is-in');
+        ft.classList.add('is-out');
+      }
+    });
+  }, { threshold: 0.1 });
+
+  io.observe(ft);
+})();
+
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script>// Scroll suave a secciones con offset del header (.hx-header)
+(function () {
+  const header = document.querySelector('.hx-header');
+
+  function getOffset() {
+    return header ? header.getBoundingClientRect().height + 8 : 0; // +8px de respiro
+  }
+
+  function smoothScrollTo(targetEl) {
+    const rect = targetEl.getBoundingClientRect();
+    const top = window.pageYOffset + rect.top - getOffset();
+    window.scrollTo({ top, behavior: 'smooth' });
+  }
+
+  // Click en enlaces internos: <a href="#seccion">
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#"]');
+    if (!a) return;
+
+    const hash = a.getAttribute('href');
+    if (!hash || hash === '#') return;
+
+    const target = document.querySelector(hash);
+    if (!target) return;
+
+    e.preventDefault();
+    smoothScrollTo(target);
+
+    // Actualiza hash sin “saltos” del navegador
+    history.pushState(null, '', hash);
+
+    // (Opcional) marca activo en tu nav
+    const navLinks = document.querySelectorAll('#hx-menu a[aria-current="page"]');
+    navLinks.forEach(x => x.removeAttribute('aria-current'));
+    if (a.closest('#hx-menu')) a.setAttribute('aria-current', 'page');
+  }, { passive: false });
+
+  // Si la página se abre ya con un hash, desplaza suave considerando el header
+  window.addEventListener('load', () => {
+    if (location.hash && document.querySelector(location.hash)) {
+      // pequeño delay para asegurar layout listo
+      setTimeout(() => smoothScrollTo(document.querySelector(location.hash)), 0);
+    }
+  });
+
+  // Reajusta al cambiar el tamaño (por si el header cambia de alto)
+  window.addEventListener('resize', () => {}, { passive: true });
+})();
+</script>
+</body>
+</html>
